@@ -304,7 +304,12 @@ func (this S3Backend) Stat(path string) (os.FileInfo, error) {
 		}
 		return File{
 			FName: filepath.Base(path),
-			FType: "file",
+			FType: func() string {
+				if strings.HasSuffix(p.path, "/") {
+					return "directory"
+				}
+				return "file"
+			}(),
 			FSize: (*obj.ContentLength),
 			FTime: (*obj.LastModified).Unix(),
 		}, nil
@@ -429,7 +434,12 @@ func (this S3Backend) Rm(path string) error {
 		ctx,
 		&s3.ListObjectsV2Input{
 			Bucket: aws.String(p.bucket),
-			Prefix: aws.String(p.path),
+			Prefix: aws.String(func() string {
+				if p.path == "" {
+					return ""
+				}
+				return EnforceDirectory(p.path)
+			}()),
 		},
 		func(objs *s3.ListObjectsV2Output, lastPage bool) bool {
 			if ctx.Err() != nil {
@@ -545,7 +555,7 @@ func (this S3Backend) Mv(from string, to string) error {
 		ctx,
 		&s3.ListObjectsV2Input{
 			Bucket: aws.String(f.bucket),
-			Prefix: aws.String(f.path),
+			Prefix: aws.String(EnforceDirectory(f.path)),
 		},
 		func(objs *s3.ListObjectsV2Output, lastPage bool) bool {
 			if ctx.Err() != nil {
@@ -554,7 +564,7 @@ func (this S3Backend) Mv(from string, to string) error {
 			for _, object := range objs.Contents {
 				jobChan <- []S3Path{
 					{f.bucket, *object.Key},
-					{t.bucket, t.path + strings.TrimPrefix(*object.Key, f.path)},
+					{t.bucket, EnforceDirectory(t.path) + strings.TrimPrefix(*object.Key, EnforceDirectory(f.path))},
 				}
 			}
 			return aws.BoolValue(objs.IsTruncated)
