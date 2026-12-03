@@ -137,7 +137,8 @@ func (this Samba) Init(params map[string]string, app *App) (IBackend, error) {
 	this.inflight = &atomic.Int32{}
 	this.share = make(map[string]*smb2.Share, 0)
 	this.session, err = (&smb2.Dialer{
-		Credentials: cred,
+		Credentials:          cred,
+		DisableAAPLExtension: true,
 		TransportDialer: smb2.TCPDialer{
 			Port:   port,
 			Dialer: &net.Dialer{Timeout: 10 * time.Second},
