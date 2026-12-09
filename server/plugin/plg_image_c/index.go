@@ -26,10 +26,6 @@ import (
  */
 
 func init() {
-	Hooks.Register.Thumbnailer("image/jpeg", &transcoder{runner(jpeg), "image/jpeg", -200})
-	Hooks.Register.Thumbnailer("image/png", &transcoder{runner(png), "image/webp", -200})
-	Hooks.Register.Thumbnailer("image/gif", &transcoder{runner(gif), "image/webp", -300})
-	Hooks.Register.Thumbnailer("image/webp", &transcoder{runner(webp), "image/webp", -200})
 	rawMimeType := []string{
 		"image/x-canon-cr2", "image/x-tif", "image/x-canon-cr2", "image/x-canon-crw",
 		"image/x-nikon-nef", "image/x-nikon-nrw", "image/x-sony-arw", "image/x-sony-sr2",
@@ -38,9 +34,18 @@ func init() {
 		"image/x-aptus-mos", "image/x-mamiya-mef", "image/x-hasselblad-3fr", "image/x-adobe-dng",
 		"image/x-samsung-srw", "image/x-kodak-kdc", "image/x-kodak-dcr",
 	}
-	for _, mType := range rawMimeType {
-		Hooks.Register.Thumbnailer(mType, &transcoder{runner(raw), "image/jpeg", -200})
-	}
+	Hooks.Register.Onload(func() {
+		if plugin_enable() == false {
+			return
+		}
+		Hooks.Register.Thumbnailer("image/jpeg", &transcoder{runner(jpeg), "image/jpeg", -200})
+		Hooks.Register.Thumbnailer("image/png", &transcoder{runner(png), "image/webp", -200})
+		Hooks.Register.Thumbnailer("image/gif", &transcoder{runner(gif), "image/webp", -300})
+		Hooks.Register.Thumbnailer("image/webp", &transcoder{runner(webp), "image/webp", -200})
+		for _, mType := range rawMimeType {
+			Hooks.Register.Thumbnailer(mType, &transcoder{runner(raw), "image/jpeg", -200})
+		}
+	})
 
 	Hooks.Register.ProcessFileContentBeforeSend(func(reader io.ReadCloser, ctx *App, res *http.ResponseWriter, req *http.Request) (io.ReadCloser, bool, error) {
 		query := req.URL.Query()

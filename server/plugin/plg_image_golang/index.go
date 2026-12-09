@@ -16,9 +16,14 @@ import (
 const THUMB_SIZE int = 400
 
 func init() {
-	Hooks.Register.Thumbnailer("image/jpeg", thumbnailer{})
-	Hooks.Register.Thumbnailer("image/png", thumbnailer{})
-	Hooks.Register.Thumbnailer("image/gif", thumbnailer{})
+	Hooks.Register.Onload(func() {
+		if plugin_enable() == false {
+			return
+		}
+		Hooks.Register.Thumbnailer("image/jpeg", thumbnailer{})
+		Hooks.Register.Thumbnailer("image/png", thumbnailer{})
+		Hooks.Register.Thumbnailer("image/gif", thumbnailer{})
+	})
 }
 
 type thumbnailer struct{}
