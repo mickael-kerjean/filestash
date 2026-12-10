@@ -18,7 +18,7 @@ var (
 	ErrMissingDependency    = NewError("Missing dependency", 424)
 	ErrNotAuthorized        = NewError("Not authorised", 401)
 	ErrAuthenticationFailed = NewError("Invalid account", 400)
-	ErrCongestion           = NewError("Traffic congestion, try again later", 500)
+	ErrCongestion           = NewError("Traffic congestion, try again later", 503)
 	ErrTimeout              = NewError("Timeout", 500)
 	ErrInternal             = NewError("Internal Error", 500)
 )

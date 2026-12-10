@@ -1,11 +1,14 @@
 package plg_image_c
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	. "github.com/mickael-kerjean/filestash/server/common"
 )
@@ -70,13 +73,13 @@ func init() {
 }
 
 type transcoder struct {
-	fn   func(input io.ReadCloser, size int) (io.ReadCloser, error)
+	fn   func(ctx context.Context, input io.ReadCloser, size int) (io.ReadCloser, error)
 	mime string
 	size int
 }
 
 func (this transcoder) Generate(reader io.ReadCloser, ctx *App, res *http.ResponseWriter, req *http.Request) (io.ReadCloser, error) {
-	thumb, err := this.fn(reader, this.size)
+	thumb, err := this.fn(ctx.Context, reader, this.size)
 	if err == nil && this.mime != "" {
 		(*res).Header().Set("Content-Type", this.mime)
 	}
@@ -89,22 +92,36 @@ func (this transcoder) Generate(reader io.ReadCloser, ctx *App, res *http.Respon
  * To my knowledge using file descriptor is the best way we can do that if we don't make the assumption
  * that everything fits in memory.
  */
-func runner(fn func(uintptr, uintptr, int)) func(io.ReadCloser, int) (io.ReadCloser, error) {
-	return func(inputGo io.ReadCloser, size int) (io.ReadCloser, error) {
+
+var slots = make(chan bool, max(runtime.NumCPU()-1, 1))
+
+func runner(fn func(uintptr, uintptr, int)) func(context.Context, io.ReadCloser, int) (io.ReadCloser, error) {
+	return func(ctx context.Context, inputGo io.ReadCloser, size int) (io.ReadCloser, error) {
+		select {
+		case slots <- true:
+		case <-ctx.Done():
+			inputGo.Close()
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+			inputGo.Close()
+			return nil, ErrCongestion
+		}
 		inputC, tmpw, err := os.Pipe()
 		logErrors(err, "plg_image_c::pipe")
 		if err != nil {
+			<-slots
 			return nil, err
 		}
 		outputGo, outputC, err := os.Pipe()
 		logErrors(err, "plg_image_c::pipe")
 		if err != nil {
 			tmpw.Close()
+			<-slots
 			return nil, err
 		}
-
 		go func() {
 			fn(inputC.Fd(), outputC.Fd(), size) // <-- all this code so we can do that
+			<-slots
 			logErrors(inputC.Close(), "plg_image_c::inputC")
 			logErrors(inputGo.Close(), "plg_image_c::inputGo")
 			logErrors(outputC.Close(), "plg_image_c::outputC")
