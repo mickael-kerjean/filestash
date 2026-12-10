@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <unistd.h>
 #include <jpeglib.h>
 #include <setjmp.h>
 #include <stdlib.h>
@@ -19,8 +20,8 @@ int jpeg_to_jpeg(int inputDesc, int outputDesc, int targetSize) {
   t = clock();
 #endif
   int status = 0;
-  FILE* input = fdopen(inputDesc, "rb");
-  FILE* output = fdopen(outputDesc, "wb");
+  FILE* input = fdopen(dup(inputDesc), "rb");
+  FILE* output = fdopen(dup(outputDesc), "wb");
   if (!input || !output) {
     return 1;
   }
@@ -116,6 +117,8 @@ int jpeg_to_jpeg(int inputDesc, int outputDesc, int targetSize) {
   jpeg_finish_compress(&jpeg_config_output);
 
  CLEANUP_AND_ABORT:
+  fclose(input);
+  fclose(output);
   jpeg_destroy_decompress(&jpeg_config_input);
   jpeg_destroy_compress(&jpeg_config_output);
   DEBUG("final");
