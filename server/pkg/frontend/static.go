@@ -370,6 +370,7 @@ var preload = [][]string{
 		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_newitem.js",
 		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_newitem.css",
 		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_move.js",
+		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_watch.js",
 	},
 	{
 		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_submenu.js",

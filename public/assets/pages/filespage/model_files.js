@@ -90,8 +90,9 @@ export const ls = (path) => {
                 withCredentials: true,
             });
             source.onmessage = (event) => {
-                let { kind, echo, op, path } = JSON.parse(event.data);
+                let { kind, echo, op, path, ...other } = JSON.parse(event.data);
                 if (kind !== "fs" || echo !== false) return;
+                hooks.watch.emit({ op, path, ...other });
                 switch (op) {
                 case "mkdir": case "rm": case "mv":
                     path = path.replace(new RegExp("\/$"), "");
@@ -217,6 +218,7 @@ class Hook {
 export const hooks = {
     ls: new Hook(),
     mutation: new Hook(),
+    watch: new Hook(),
     // ...
     // add hooks on a needed basis
 };

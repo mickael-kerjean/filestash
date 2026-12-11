@@ -11,6 +11,7 @@ import componentSubmenu, { init as initSubmenu } from "./filespage/ctrl_submenu.
 import componentNewItem, { init as initNewItem } from "./filespage/ctrl_newitem.js";
 import componentUpload, { init as initUpload } from "./filespage/ctrl_upload.js";
 import componentMove from "./filespage/ctrl_move.js";
+import componentWatch from "./filespage/ctrl_watch.js";
 import { init as initState } from "./filespage/state_config.js";
 import { init as initThing } from "./filespage/thing.js";
 
@@ -46,6 +47,9 @@ export default WithShell(function(render) {
 
     // feature5: move across windows
     componentMove();
+
+    // feature6: replay remote changes
+    componentWatch();
 
     // feature6: accessibility / skip links
     const $skip = createElement(`<a aria-role="navigation" href="#main">${t("Skip to content")}</a>`);
