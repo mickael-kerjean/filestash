@@ -60,19 +60,25 @@ func (this *WatchTrigger) Init() (chan ITriggerEvent, error) {
 	return filewatch_event, nil
 }
 
-func filewatchCallback(workflow Workflow) (map[string]string, bool) {
+func filewatchCallback(workflow Workflow) (_ map[string]string, changed bool) {
 	path := workflow.Trigger.Params["path"]
-	out := map[string]string{"path": path}
-	backend, session, err := createBackend(workflow.Trigger.Params["token"])
+	out := map[string]string{"path": EnforceDirectory(path), "token": workflow.Trigger.Params["token"]}
+	backend, session, err := createBackend(out["token"])
 	if err != nil {
-		Log.Error("[workflow] trigger=filewatch step=callback::init err=%s", err.Error())
+		Log.Error("[workflow] trigger=filewatch workflow=%s step=callback::init err=%s", workflow.ID, err.Error())
+		return out, false
+	}
+	path, err = PathBuilder(&App{Session: session}, EnforceDirectory(path))
+	if err != nil {
+		Log.Error("[workflow] trigger=filewatch workflow=%s path=%s step=callback::path err=%s", workflow.ID, path, err.Error())
 		return out, false
 	}
 	files, err := backend.Ls(path)
 	if err != nil {
-		Log.Error("[workflow] trigger=filewatch step=callback::ls err=%s", err.Error())
+		Log.Error("[workflow] trigger=filewatch workflow=%s step=callback::ls err=%s", workflow.ID, err.Error())
 		return out, false
 	}
+	Log.Debug("[workflow] trigger=filewatch workflow=%s step=callback::ok", workflow.ID)
 	key := GenerateID(session) + path
 	fincache, exists := filewatch_state.Load(key)
 	if !exists {
@@ -80,33 +86,12 @@ func filewatchCallback(workflow Workflow) (map[string]string, bool) {
 		return out, false
 	}
 	prevFiles := fincache.([]os.FileInfo)
-	if len(files) != len(prevFiles) {
-		filewatch_state.Store(key, files)
-		return out, true
+	out["added"], out["removed"], out["changed"], changed = getChanges(prevFiles, files)
+	if !changed {
+		return out, false
 	}
-	changes := []string{}
-	for i := 0; i < len(files); i++ {
-		hasChange := false
-		if files[i].Name() != prevFiles[i].Name() {
-			hasChange = true
-		} else if files[i].Size() != prevFiles[i].Size() {
-			hasChange = true
-		} else if files[i].ModTime() != prevFiles[i].ModTime() {
-			hasChange = true
-		}
-		if hasChange {
-			p := JoinPath(path, files[i].Name())
-			if files[i].IsDir() {
-				p = EnforceDirectory(p)
-			}
-			changes = append(changes, p)
-		}
-	}
-	if len(changes) > 0 {
-		filewatch_state.Store(key, files)
-		return out, true
-	}
-	return out, false
+	filewatch_state.Store(key, files)
+	return out, true
 }
 
 func createBackend(token string) (IBackend, map[string]string, error) {
@@ -123,4 +108,24 @@ func createBackend(token string) (IBackend, map[string]string, error) {
 		session,
 	)
 	return backend, session, err
+}
+
+func getChanges(prev []os.FileInfo, curr []os.FileInfo) (string, string, string, bool) {
+	added, changed, removed := []string{}, []string{}, []string{}
+	before := map[string]os.FileInfo{}
+	for _, f := range prev {
+		before[f.Name()] = f
+	}
+	for _, f := range curr {
+		if old, ok := before[f.Name()]; !ok {
+			added = append(added, f.Name())
+		} else if old.Size() != f.Size() || !old.ModTime().Equal(f.ModTime()) {
+			changed = append(changed, f.Name())
+		}
+		delete(before, f.Name())
+	}
+	for _, f := range before {
+		removed = append(removed, f.Name())
+	}
+	return toJSON(added), toJSON(removed), toJSON(changed), (len(added) > 0 || len(removed) > 0 || len(changed) > 0)
 }
