@@ -287,6 +287,7 @@ export function mv(fromPath, toPath) {
          * @override
          */
         before() {
+            statePop(virtualFiles$, fromBasepath, fromName);
             if (fromBasepath === toBasepath) this._beforeSamePath();
             else this._beforeDifferentPath();
         }

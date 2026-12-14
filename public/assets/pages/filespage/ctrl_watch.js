@@ -10,6 +10,8 @@ export default function() {
                 return withVirtualLayer(rxjs.of(null), rmVL(path));
             case "mv":
                 return withVirtualLayer(rxjs.of(null), mvVL(path, target));
+            default:
+                return rxjs.EMPTY;
             }
         }),
     ));
