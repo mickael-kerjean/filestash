@@ -270,7 +270,7 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
 		return
 	}
 
-	if _, err := files.NewBackend(ctx, session); err != nil {
+	if backend, err := files.NewBackend(ctx, session); err != nil {
 		Log.Debug("session::authMiddleware 'backend connection failed %s'", err.Error())
 		Log.Info("[auth] status=failed user=%s backend=%s::%s ip=%s err=%s", username(session), session["type"], backendID(session), ip(req), ferror(err))
 		url := "/?error=" + ErrNotValid.Error() + "&trace=backend error - " + err.Error()
@@ -279,6 +279,10 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
 		}
 		http.Redirect(res, req, WithBase(url), http.StatusTemporaryRedirect)
 		return
+	} else if home := EnforceDirectory(session["path"]); home != "/" {
+		if _, err := backend.Ls(home); err == ErrNotFound {
+			backend.Mkdir(home)
+		}
 	}
 
 	// Step4: persist connection with a cookie
