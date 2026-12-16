@@ -1,0 +1,12 @@
+[core]
+version = "{{ .Version }}"
+License = "{{ .License }}"
+Commit = "{{ .CommitHash }}"
+Binary = "{{ index .Checksum 0 }}"
+Config = "{{ index .Checksum 1 }}"
+
+[plugins]
+standard = "{{ index .Plugins 0 }}"
+enterprise = "{{ index .Plugins 1 }}"
+custom = "{{ index .Plugins 2 }}"
+runtime = "{{ index .Plugins 3 }}"

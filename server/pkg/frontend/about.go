@@ -18,8 +18,12 @@ import (
 	"github.com/mickael-kerjean/filestash/server/pkg/extension"
 )
 
-//go:embed static/about.html
-var htmlAbout string
+var (
+	//go:embed static/about.html
+	htmlAbout string
+	//go:embed static/about.toml
+	txtAbout string
+)
 
 func AboutHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
 	t, _ := template.
@@ -39,7 +43,12 @@ func AboutHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
 				return strings.Join(list, " ")
 			},
 		}).
-		Parse(Page(htmlAbout))
+		Parse(func() string {
+			if strings.HasPrefix(req.UserAgent(), "curl/") {
+				return txtAbout
+			}
+			return Page(htmlAbout)
+		}())
 
 	t.Execute(res, struct {
 		Version    string
