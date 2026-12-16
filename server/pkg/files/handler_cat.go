@@ -118,6 +118,7 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 		if finfo, err := ctx.Backend.Stat(path); err == nil && finfo.ModTime().Unix() > 0 {
 			lm := finfo.ModTime().UTC().Format(http.TimeFormat)
 			if lm == req.Header.Get("If-Modified-Since") {
+				file.Close()
 				res.WriteHeader(http.StatusNotModified)
 				return
 			}
