@@ -6,6 +6,7 @@ mod ffi;
 mod http;
 mod lifecycle;
 pub mod logger;
+pub mod env;
 mod middleware;
 mod request;
 mod response;

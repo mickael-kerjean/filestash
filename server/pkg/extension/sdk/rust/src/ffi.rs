@@ -13,4 +13,5 @@ extern "C" {
     pub fn app_session(out_ptr: *mut u8, out_cap: u32) -> u32;
 
     pub fn log(level: u32, ptr: *const u8, len: u32);
+    pub fn env_get(key_ptr: *const u8, key_len: u32, out_ptr: *mut u8, out_cap: u32) -> u32;
 }

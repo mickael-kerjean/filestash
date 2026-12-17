@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"slices"
 
 	. "github.com/mickael-kerjean/filestash/server/pkg/core"
 	"github.com/mickael-kerjean/filestash/server/pkg/extension/adapter/runtime"
@@ -20,7 +22,7 @@ func NewInstance(wasm []byte, permissions ...string) (*Instance, error) {
 		return nil, err
 	}
 	rt, err := runtime.New(wasm, append(opts, runtime.WithExports(func(b *runtime.HostModuleBuilder) {
-		exportShared(b)
+		exportShared(b, permissions)
 		exportAuthentication(b)
 		exportAuthorisation(b)
 		exportMiddleware(b)
@@ -58,7 +60,7 @@ func withHttp(ctx context.Context, app *App, w http.ResponseWriter, r *http.Requ
 	return context.WithValue(ctx, httpKey{}, &httpData{ctx: app, r: r, w: w})
 }
 
-func exportShared(b *runtime.HostModuleBuilder) {
+func exportShared(b *runtime.HostModuleBuilder, permissions []string) {
 	b.Export("log", func(ctx context.Context, mem runtime.IMemory, level, ptr, length uint32) {
 		msg := string(mem.Read(ptr, length))
 		switch level {
@@ -106,5 +108,11 @@ func exportShared(b *runtime.HostModuleBuilder) {
 			return mem.WriteString(outPtr, outCap, "{}")
 		}
 		return mem.Write(outPtr, outCap, byt)
+	}).Export("env_get", func(ctx context.Context, mem runtime.IMemory, kPtr, kLen, outPtr, outCap uint32) uint32 {
+		key := string(mem.Read(kPtr, kLen))
+		if !slices.Contains(permissions, "env://"+key) {
+			return 0
+		}
+		return mem.WriteString(outPtr, outCap, os.Getenv(key))
 	})
 }
