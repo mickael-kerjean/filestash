@@ -84,6 +84,9 @@ func Discovery() error {
 				if in.Provides("on_init") {
 					Hooks.Register.Onload(in.OnInit())
 				}
+				if in.Provides("on_login") {
+					Hooks.Register.Onload(in.OnLogin())
+				}
 				if in.Provides("on_changes") {
 					config.RegisterChange(in.OnChanges())
 				}

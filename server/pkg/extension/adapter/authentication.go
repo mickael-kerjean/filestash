@@ -15,7 +15,7 @@ type authnData struct {
 	idp     map[string]string
 	form    map[string]string
 	setup   []byte
-	session []byte
+	session map[string]string
 	errmsg  string
 	http    httpData
 }
@@ -43,9 +43,14 @@ func exportAuthentication(b *runtime.HostModuleBuilder) {
 		return mem.Write(outPtr, outCap, byt)
 	}).Export("ffi_authentication_push_error", func(ctx context.Context, mem runtime.IMemory, ptr, length uint32) {
 		stateAuthentication(ctx).errmsg = string(mem.Read(ptr, length))
+	}).Export("ffi_authentication_pull_session", func(ctx context.Context, mem runtime.IMemory, outPtr, outCap uint32) uint32 {
+		byt, err := json.Marshal(stateAuthentication(ctx).session)
+		if err != nil {
+			return mem.WriteString(outPtr, outCap, "{}")
+		}
+		return mem.Write(outPtr, outCap, byt)
 	}).Export("ffi_authentication_push_session", func(ctx context.Context, mem runtime.IMemory, ptr, length uint32) {
-		d := stateAuthentication(ctx)
-		d.session = append(d.session, mem.Read(ptr, length)...)
+		json.Unmarshal(mem.Read(ptr, length), &stateAuthentication(ctx).session)
 	})
 }
 
@@ -80,13 +85,11 @@ func (a *authentication) EntryPoint(idpParams map[string]string, req *http.Reque
 	return nil
 }
 func (a *authentication) Callback(formData map[string]string, idpParams map[string]string, res http.ResponseWriter) (map[string]string, error) {
-	data := &authnData{form: formData, idp: idpParams}
+	data := &authnData{form: formData, idp: idpParams, session: map[string]string{}}
 	if err := a.rt.Call(withHttp(context.Background(), nil, res, nil), "authentication_callback", authnKey{}, data); err != nil {
 		return nil, err
 	} else if data.errmsg != "" {
 		return nil, NewError(data.errmsg, 403)
 	}
-	session := map[string]string{}
-	_ = json.Unmarshal(data.session, &session)
-	return session, nil
+	return data.session, nil
 }

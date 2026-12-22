@@ -137,6 +137,19 @@ macro_rules! register {
         }
     };
 
+    (@capability $anchor:ident, $app:ident, OnLogin) => {
+        #[no_mangle]
+        pub extern "C" fn capability_on_login() {}
+        #[no_mangle]
+        pub extern "C" fn on_login() {
+            let form = $crate::authentication::authentication_pull_form();
+            let idp = $crate::authentication::authentication_pull_idp();
+            let mut session = $crate::authentication::authentication_pull_session();
+            $anchor.with(|app| <$app as $crate::OnLogin>::on_login(app, &form, &idp, &mut session));
+            $crate::authentication::authentication_push_session(&session);
+        }
+    };
+
     (@capability $anchor:ident, $app:ident, Middleware) => {
         #[no_mangle]
         pub extern "C" fn capability_middleware() {}

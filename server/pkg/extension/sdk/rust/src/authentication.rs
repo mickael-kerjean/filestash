@@ -7,6 +7,7 @@ extern "C" {
     fn ffi_authentication_push_setup(ptr: *const u8, len: u32);
     fn ffi_authentication_pull_idp(out_ptr: *mut u8, out_cap: u32) -> u32;
     fn ffi_authentication_pull_form(out_ptr: *mut u8, out_cap: u32) -> u32;
+    fn ffi_authentication_pull_session(out_ptr: *mut u8, out_cap: u32) -> u32;
     fn ffi_authentication_push_session(ptr: *const u8, len: u32);
     fn ffi_authentication_push_error(ptr: *const u8, len: u32);
 }
@@ -23,6 +24,11 @@ pub fn authentication_pull_idp() -> HashMap<String, String> {
 
 pub fn authentication_pull_form() -> HashMap<String, String> {
     serde_json::from_str(&read(|ptr, cap| unsafe { ffi_authentication_pull_form(ptr, cap) }))
+        .unwrap_or_default()
+}
+
+pub fn authentication_pull_session() -> HashMap<String, String> {
+    serde_json::from_str(&read(|ptr, cap| unsafe { ffi_authentication_pull_session(ptr, cap) }))
         .unwrap_or_default()
 }
 
