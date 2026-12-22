@@ -7,7 +7,7 @@ import assert from "../../lib/assert.js";
 import { AjaxError } from "../../lib/error.js";
 import t from "../../locales/index.js";
 
-import { currentPath, isAlreadyFocused } from "./helper.js";
+import { currentPath, extractPath, isAlreadyFocused } from "./helper.js";
 import { setPermissions } from "./model_acl.js";
 import fscache from "./cache.js";
 import { ls as middlewareLs } from "./model_virtual_layer.js";
@@ -68,14 +68,26 @@ export const rm = (...paths) => rxjs.forkJoin(paths.map((path) => ajax({
     handleError,
 );
 
-export const mv = (from, to) => ajax({
-    url: withURLParams(`api/files/mv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
-    method: "POST",
-    responseType: "json",
-}).pipe(
-    handleSuccess(t("The file '{{VALUE}}' was renamed", basename(trimDirectorySuffix(from)))),
-    handleError,
-);
+export const mv = (from, to) => {
+    const [fromDir, name] = extractPath(from);
+    const [toDir] = extractPath(to);
+    let message;
+    if (fromDir === toDir) {
+        message = t("The file '{{VALUE}}' was renamed", name);
+    } else {
+        const [parentDir] = extractPath(fromDir);
+        const destination = toDir === parentDir ? ".." : (
+            trimDirectorySuffix(toDir.startsWith(fromDir) ? toDir.slice(fromDir.length) : toDir) || "/"
+        );
+        message = t("The file '{{VALUE}}' was moved to '{{DESTINATION}}'", "{{VALUE}}")
+            .replace(/\{\{(?:VALUE|DESTINATION)\}\}/g, (token) => token === "{{VALUE}}" ? name : destination);
+    }
+    return ajax({
+        url: withURLParams(`api/files/mv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+        method: "POST",
+        responseType: "json",
+    }).pipe(handleSuccess(message), handleError);
+};
 
 export const save = () => rxjs.of(null).pipe(rxjs.delay(1000));
 
