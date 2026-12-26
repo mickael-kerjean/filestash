@@ -291,6 +291,9 @@ func IframeContentHandler(ctx *App, res http.ResponseWriter, req *http.Request) 
 
 	userId = GenerateID(ctx.Session)
 	f, err := ctx.Backend.Cat(path)
+	if f != nil {
+		defer f.Close()
+	}
 	if err != nil {
 		SendErrorResult(res, err)
 		return
@@ -526,13 +529,15 @@ func FetchContentHandler(res http.ResponseWriter, req *http.Request) {
 		return
 	}
 	f, err := cData.Cat(cData.Path)
+	if f != nil {
+		defer f.Close()
+	}
 	if err != nil {
 		res.WriteHeader(http.StatusNotFound)
 		res.Write([]byte(`{"error": 1, "message": "error while fetching data"}`))
 		return
 	}
 	io.Copy(res, f)
-	f.Close()
 }
 
 type onlyOfficeEventObject struct {

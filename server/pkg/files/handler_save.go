@@ -275,12 +275,14 @@ func handlerRDIFF(ctx *App, res http.ResponseWriter, req *http.Request, path str
 	}
 
 	remote, err := ctx.Backend.Cat(basePath)
+	if remote != nil {
+		defer remote.Close()
+	}
 	if err != nil {
 		Log.Debug("files::save::rdiff action=backend_cat err=%s", err.Error())
 		SendErrorResult(res, ErrNotFound)
 		return
 	}
-	defer remote.Close()
 	root, filename := SplitPath(path)
 	part := root + "." + filename + ".part_" + QuickString(8)
 	hasher := sha256.New()
