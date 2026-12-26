@@ -50,6 +50,9 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
 			// Process File
 			zipPath := strings.TrimPrefix(backendPath, zipRoot)
 			file, err := ctx.Backend.Cat(backendPath)
+			if file != nil {
+				defer file.Close()
+			}
 			if err != nil {
 				*errList = append(*errList, fmt.Sprintf("downloader::cat %s %s\n", zipPath, err.Error()))
 				if err == ErrNotReachable {
@@ -70,7 +73,6 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
 				io.Copy(zipFile, strings.NewReader(""))
 				return err
 			}
-			file.Close()
 			return nil
 		}
 		// Process Folder

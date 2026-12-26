@@ -26,6 +26,36 @@ var bufferPool = sync.Pool{
 	},
 }
 
+// closeOnceReader makes ownership explicit when a hook or the cache closes a
+// reader and the handler's deferred cleanup runs afterwards. The optional
+// interfaces are preserved because FileCat and its plugins use Seek/ReadAt.
+type closeOnceReader struct {
+	io.ReadCloser
+	once sync.Once
+	err  error
+}
+
+func (r *closeOnceReader) Close() error {
+	r.once.Do(func() { r.err = r.ReadCloser.Close() })
+	return r.err
+}
+
+type closeOnceSeeker struct {
+	*closeOnceReader
+	io.Seeker
+}
+
+type closeOnceReaderAt struct {
+	*closeOnceReader
+	io.ReaderAt
+}
+
+type closeOnceSeekerReaderAt struct {
+	*closeOnceReader
+	io.Seeker
+	io.ReaderAt
+}
+
 func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 	var (
 		file           io.ReadCloser
@@ -36,6 +66,35 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 		query          url.Values  = req.URL.Query()
 		header         http.Header = res.Header()
 	)
+	// Keep every reader created by the backend, cache, or a content hook.
+	// A hook may replace or close its input, so closing only the final reader
+	// can leak the original SMB handle.
+	var readers []io.ReadCloser
+	trackReader := func(r io.ReadCloser) io.ReadCloser {
+		if r == nil {
+			return nil
+		}
+		wrapped := &closeOnceReader{ReadCloser: r}
+		seeker, hasSeeker := r.(io.Seeker)
+		readerAt, hasReaderAt := r.(io.ReaderAt)
+		var tracked io.ReadCloser = wrapped
+		switch {
+		case hasSeeker && hasReaderAt:
+			tracked = &closeOnceSeekerReaderAt{closeOnceReader: wrapped, Seeker: seeker, ReaderAt: readerAt}
+		case hasSeeker:
+			tracked = &closeOnceSeeker{closeOnceReader: wrapped, Seeker: seeker}
+		case hasReaderAt:
+			tracked = &closeOnceReaderAt{closeOnceReader: wrapped, ReaderAt: readerAt}
+		}
+		readers = append(readers, tracked)
+		return tracked
+	}
+	defer func() {
+		for i := len(readers) - 1; i >= 0; i-- {
+			_ = readers[i].Close()
+		}
+	}()
+
 	http.SetCookie(res, &http.Cookie{
 		Name:   "download",
 		Value:  "",
@@ -79,7 +138,7 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 			mtime = strconv.FormatInt(finfo.ModTime().Unix(), 10)
 		}
 		if f, size, ok := cache.Open(ctx, path, mtime); ok {
-			file = f
+			file = trackReader(f)
 			contentLength = size
 		}
 	}
@@ -88,6 +147,7 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 	mType := GetMimeType(query.Get("path"))
 	if file == nil {
 		if file, err = ctx.Backend.Cat(path); err != nil {
+			file = trackReader(file)
 			if req.Method == http.MethodHead {
 				if finfo, err := ctx.Backend.Stat(path); err == nil && finfo.IsDir() {
 					if finfo.ModTime().Unix() > 0 {
@@ -102,6 +162,7 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 			SendErrorResult(res, err)
 			return
 		}
+		file = trackReader(file)
 		if mType == "application/javascript" {
 			mType = "text/plain"
 		}
@@ -110,7 +171,6 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 			isCacheMiss = true
 		}
 	}
-
 	// plugin hooks
 	thumb := query.Get("thumbnail")
 	if thumb == "true" {
@@ -127,7 +187,9 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 			if plgMType != mType {
 				continue
 			}
-			file, err = plgHandler.Generate(file, ctx, &res, req)
+			f, generateErr := plgHandler.Generate(file, ctx, &res, req)
+			f = trackReader(f)
+			file, err = f, generateErr
 			if err != nil {
 				if req.Context().Err() == nil {
 					Log.Debug("cat::thumbnailer '%s'", err.Error())
@@ -140,6 +202,7 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 	}
 	for _, obj := range Hooks.Get.ProcessFileContentBeforeSend() {
 		f, changed, err := obj(file, ctx, &res, req)
+		f = trackReader(f)
 		if err != nil {
 			Log.Debug("cat::hooks '%s'", err.Error())
 			SendErrorResult(res, err)
@@ -161,10 +224,15 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 					contentLength = size
 				}
 			}
-		} else if file, contentLength, err = cache.Create(ctx, path, mtime, file); err != nil {
-			Log.Debug("cat::range '%s'", err.Error())
-			SendErrorResult(res, err)
-			return
+		} else {
+			f, size, cacheErr := cache.Create(ctx, path, mtime, file)
+			tracked := trackReader(f)
+			file, contentLength, err = tracked, size, cacheErr
+			if err != nil {
+				Log.Debug("cat::range '%s'", err.Error())
+				SendErrorResult(res, err)
+				return
+			}
 		}
 	}
 
@@ -224,7 +292,6 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 	header.Set("Vary", "Accept")
 
 	if req.Method == http.MethodHead {
-		file.Close()
 		return
 	}
 	size := 32
@@ -263,5 +330,4 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
 	} else {
 		io.CopyBuffer(res, file, *buf)
 	}
-	file.Close()
 }

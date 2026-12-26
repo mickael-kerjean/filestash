@@ -279,11 +279,13 @@ func ToolFSCat(params map[string]any, userSession *UserSession) (*ToolResponse, 
 		return nil, ErrNotValid
 	}
 	r, err := userSession.Backend.Cat(getPath(params, userSession, "path"))
+	if r != nil {
+		defer r.Close()
+	}
 	if err != nil {
 		return nil, err
 	}
 	b, err := io.ReadAll(r)
-	r.Close()
 	if err != nil {
 		return nil, err
 	}
