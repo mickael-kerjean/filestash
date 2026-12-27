@@ -106,7 +106,7 @@ func (g GDrive) OAuthToken(ctx *map[string]interface{}) error {
 	}
 	(*ctx)["token"] = token.AccessToken
 	(*ctx)["refresh"] = token.RefreshToken
-	(*ctx)["expiry"] = strconv.FormatInt(token.Expiry.UnixNano()/1000, 10)
+	(*ctx)["expiry"] = strconv.FormatInt(token.Expiry.Unix(), 10)
 	delete(*ctx, "code")
 	return nil
 }

@@ -152,6 +152,13 @@ export default async function(render) {
         ),
         // 6.b formatted URL in the like of type=xxx&etc=etc
         rxjs.of(getURLParams()).pipe(
+            rxjs.map((urlParams) => { // oauth2 callback: the backend type comes back in "state"
+                if (!urlParams["type"] && urlParams["code"] && urlParams["state"]) {
+                    urlParams["type"] = urlParams["state"].split("::")[0];
+                    delete urlParams["state"];
+                }
+                return urlParams;
+            }),
             rxjs.filter(({ type }) => !!type),
             rxjs.mergeMap((urlParams) => connections$.pipe(
                 rxjs.map((conns) => conns.filter(({ middleware, type }) => middleware !== true && type === urlParams["type"])),
@@ -180,6 +187,14 @@ export default async function(render) {
             location.href = url;
             return rxjs.EMPTY;
         }),
+        rxjs.mergeMap((formData) => backend$.pipe( // readonly fields are rendered disabled, so they are missing from FormData
+            rxjs.first(),
+            rxjs.map((specs) => {
+                const oauth2 = specs[formData["type"]]?.["oauth2"]?.["value"];
+                if (oauth2 && !("oauth2" in formData) && !formData["code"]) formData["oauth2"] = oauth2;
+                return formData;
+            }),
+        )),
         rxjs.mergeMap((formData) => { // CASE 2: oauth2 related backends like dropbox and gdrive
             if (!("oauth2" in formData)) return rxjs.of(formData);
             return new rxjs.Observable((subscriber) => {
