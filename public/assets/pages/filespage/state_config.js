@@ -34,7 +34,7 @@ export const setState = (...args) => {
 };
 
 effect(rxjs.fromEvent(window, "keydown").pipe(
-    rxjs.filter((e) => e.ctrlKey && e.key === "h"),
+    rxjs.filter((e) => (e.ctrlKey || e.metaKey) && e.key === "h"),
     preventDefault(),
     rxjs.tap(() => setState("show_hidden", !state$.value.show_hidden)),
 ));
