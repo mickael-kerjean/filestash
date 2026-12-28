@@ -56,7 +56,7 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
 
 	userSession := this.GetSession(uuid.New().String())
 	userSession.Token = token
-	if b, err := getBackend(userSession.Token); err == nil {
+	if b, err := getBackend(r.Context(), userSession.Token); err == nil {
 		userSession.HomeDir, _ = GetHome(b, "/")
 		userSession.CurrDir = ToString(userSession.HomeDir, "/")
 	}
@@ -71,7 +71,10 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case request := <-userSession.Chan:
-			b, err := getBackend(userSession.Token)
+			if ackPing(&userSession, &request) {
+				continue
+			}
+			b, err := getBackend(r.Context(), userSession.Token)
 			if err != nil {
 				if err == ErrNotAuthorized {
 					err = JSONRPCError{
@@ -189,16 +192,11 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
 			case "ping":
 				SendMessage(w, request.ID, map[string]string{})
 			default:
-				if request.Method == "" && userSession.Ping.ID == request.ID { // response to ping
-					userSession.Ping.LastResponse = time.Now()
-					userSession.Ping.ID += 1
-				} else {
-					Log.Warning("plg_handler_mcp::sse message=unknown_method method=%s requestID=%d", request.Method, request.ID)
-					SendError(w, request.ID, JSONRPCError{
-						Code:    http.StatusMethodNotAllowed,
-						Message: fmt.Sprintf("Unknown request: %s", request.Method),
-					})
-				}
+				Log.Warning("plg_handler_mcp::sse message=unknown_method method=%s requestID=%d", request.Method, request.ID)
+				SendError(w, request.ID, JSONRPCError{
+					Code:    http.StatusMethodNotAllowed,
+					Message: fmt.Sprintf("Unknown request: %s", request.Method),
+				})
 			}
 		case <-r.Context().Done():
 			this.RemoveSession(&userSession)
@@ -226,7 +224,19 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func getBackend(token string) (IBackend, error) {
+// ackPing acknowledges the reply to our own keepalive ping before any backend
+// is touched. An idle session must not create or borrow an SFTP connection for
+// a message that carries no user work.
+func ackPing(session *UserSession, request *JSONRPCRequest) bool {
+	if request.Method != "" || request.ID != session.Ping.ID {
+		return false
+	}
+	session.Ping.LastResponse = time.Now()
+	session.Ping.ID += 1
+	return true
+}
+
+func getBackend(ctx context.Context, token string) (IBackend, error) {
 	str, err := DecryptString(SECRET_KEY_DERIVATE_FOR_USER, token)
 	if err != nil {
 		return nil, ErrNotAuthorized
@@ -236,6 +246,6 @@ func getBackend(token string) (IBackend, error) {
 		return nil, err
 	}
 	return NewBackend(&App{
-		Context: context.Background(),
+		Context: ctx,
 	}, session)
 }
