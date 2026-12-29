@@ -289,13 +289,17 @@ export function mv(fromPath, toPath) {
          */
         before() {
             virtualFile = virtualFiles$.value[fromBasepath]?.find(({ name }) => name === fromName);
-            if (fromBasepath === toBasepath && virtualFile) this._beforeSamePathVirtual();
-            else if (fromBasepath === toBasepath && !virtualFile) this._beforeSamePath();
-            else if (fromBasepath !== toBasepath && virtualFile) this._beforeDifferentPathVirtual();
-            else if (fromBasepath !== toBasepath && !virtualFile) this._beforeDifferentPath();
+            if (fromBasepath === toBasepath) this._beforeSamePath();
+            else this._beforeDifferentPath();
         }
 
         _beforeSamePath() {
+            if (virtualFile) {
+                statePop(virtualFiles$, fromBasepath, fromName);
+                stateAdd(virtualFiles$, fromBasepath, { ...virtualFile, name: toName, loading: true });
+                onDestroy(() => statePop(virtualFiles$, fromBasepath, toName));
+                return;
+            }
             stateAdd(mutationFiles$, fromBasepath, {
                 name: fromName,
                 fn: (file) => {
@@ -309,13 +313,13 @@ export function mv(fromPath, toPath) {
             });
         }
 
-        _beforeSamePathVirtual() {
-            statePop(virtualFiles$, fromBasepath, fromName);
-            stateAdd(virtualFiles$, fromBasepath, { ...virtualFile, name: toName, loading: true });
-            onDestroy(() => statePop(virtualFiles$, fromBasepath, toName));
-        }
-
         _beforeDifferentPath() {
+            if (virtualFile) {
+                type = virtualFile.type;
+                statePop(virtualFiles$, fromBasepath, fromName);
+                stateAdd(virtualFiles$, toBasepath, { ...virtualFile, name: toName, loading: true });
+                return;
+            }
             stateAdd(mutationFiles$, fromBasepath, {
                 name: fromName,
                 fn: (file) => {
@@ -337,12 +341,6 @@ export function mv(fromPath, toPath) {
             });
         }
 
-        _beforeDifferentPathVirtual() {
-            type = virtualFile.type;
-            statePop(virtualFiles$, fromBasepath, fromName);
-            stateAdd(virtualFiles$, toBasepath, { ...virtualFile, name: toName, loading: true });
-        }
-
         /**
          * @override
          */
@@ -353,7 +351,7 @@ export function mv(fromPath, toPath) {
         }
 
         async _afterSuccessSamePath() {
-            removeLoading(virtualFiles$, fromBasepath, toName);
+            if (virtualFile) removeLoading(virtualFiles$, fromBasepath, toName);
             stateAdd(mutationFiles$, fromBasepath, {
                 name: fromName,
                 fn: (file) => {
@@ -408,6 +406,11 @@ export function mv(fromPath, toPath) {
          * @override
          */
         async afterError() {
+            if (virtualFile) {
+                statePop(virtualFiles$, toBasepath, toName);
+                stateAdd(virtualFiles$, fromBasepath, virtualFile);
+                return rxjs.EMPTY;
+            }
             if (fromBasepath === toBasepath) stateAdd(mutationFiles$, fromBasepath, {
                 name: fromName,
                 fn: (file) => {
@@ -433,10 +436,6 @@ export function mv(fromPath, toPath) {
                 statePop(virtualFiles$, toBasepath, toName);
             }
             statePop(mutationFiles$, fromBasepath, fromName);
-            if (virtualFile) {
-                statePop(virtualFiles$, toBasepath, toName);
-                stateAdd(virtualFiles$, fromBasepath, virtualFile);
-            }
             return rxjs.EMPTY;
         }
     }();
