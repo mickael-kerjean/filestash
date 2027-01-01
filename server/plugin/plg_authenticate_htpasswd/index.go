@@ -153,7 +153,7 @@ func VerifyPassword(password string, hash string) bool {
 	} else if strings.HasPrefix(hash, "$1$") {
 		c = md5_crypt.New()
 		parts[2] = "$1$" + parts[2]
-	} else if strings.HasPrefix(hash, "$2a$") {
+	} else if strings.HasPrefix(hash, "$2a$") || strings.HasPrefix(hash, "$2b$") || strings.HasPrefix(hash, "$2y$") {
 		return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 	} else {
 		return false
