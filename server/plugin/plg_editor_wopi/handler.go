@@ -78,12 +78,14 @@ func WOPIHandler_GetFile(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f, err := ctx.Backend.Cat(fullpath)
+		if f != nil {
+			defer f.Close()
+		}
 		if err != nil {
 			SendErrorResult(w, err)
 			return
 		}
 		io.Copy(w, f)
-		f.Close()
 	})
 }
 

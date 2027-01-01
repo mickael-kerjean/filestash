@@ -55,10 +55,12 @@ func FileExtract(ctx *App, res http.ResponseWriter, req *http.Request) {
 		}
 
 		zipFile, err := ctx.Backend.Cat(path)
+		if zipFile != nil {
+			defer zipFile.Close()
+		}
 		if err != nil {
 			return err
 		}
-		defer zipFile.Close()
 		f, err := os.CreateTemp("", "tmpzip.*.zip")
 		if err != nil {
 			Log.Debug("extract::create_temp '%s'", err.Error())

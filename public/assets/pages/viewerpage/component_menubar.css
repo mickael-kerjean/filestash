@@ -93,3 +93,17 @@ google-cast-launcher {
     top: 1px;
     cursor: pointer;
 }
+
+/*
+ * Fullscreen is requested on <body>: body is stable across SPA route
+ * changes, so the viewer stays fullscreen across pagination navigation.
+ * (The old container-only target was destroyed on each navigation, which
+ * dropped fullscreen.) Hide the shell chrome so the media fills the screen,
+ * matching the previous container-only look. Exit with Escape.
+ */
+body:fullscreen component-breadcrumb,
+body:fullscreen component-menubar,
+body:-webkit-full-screen component-breadcrumb,
+body:-webkit-full-screen component-menubar {
+    display: none;
+}

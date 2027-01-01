@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,6 +26,9 @@ import (
 )
 
 var SambaCache AppCache
+
+// sambaInitMu serializes cache-miss session creation (see Init).
+var sambaInitMu sync.Mutex
 
 func init() {
 	Backend.Register("samba", Samba{})
@@ -88,6 +92,26 @@ func (this Samba) Init(params map[string]string, app *App) (IBackend, error) {
 		out.app = app
 		return &out, nil
 	}
+
+	// Serialize cache-miss creation. Two concurrent misses would each dial a
+	// new session, and the second SambaCache.Set below silently replaces the
+	// first one (patrickmn/go-cache does not fire OnEvicted on replacement),
+	// leaking the replaced session. The lock is held across the dial, which
+	// is bounded by the 10s dial timeout.
+	sambaInitMu.Lock()
+	defer sambaInitMu.Unlock()
+
+	// Re-check now that we hold the lock.
+	if c := SambaCache.Get(params); c != nil {
+		out := *c.(*Samba)
+		out.app = app
+		return &out, nil
+	}
+
+	// An expired entry can still occupy the key (the janitor runs on its own
+	// interval). SambaCache.Set would overwrite it without firing OnEvicted,
+	// leaking its session. Remove it first so OnEvict closes the old session.
+	SambaCache.Del(params)
 
 	host := fmt.Sprintf("%s:%s", params["host"], params["port"])
 	port, err := strconv.Atoi(params["port"])

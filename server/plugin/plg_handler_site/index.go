@@ -57,10 +57,13 @@ func SiteHandler(app *App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if f, err := app.Backend.Cat(path); err == nil {
+	f, err := app.Backend.Cat(path)
+	if f != nil {
+		defer f.Close()
+	}
+	if err == nil {
 		w.Header().Set("Content-Type", GetMimeType(path))
 		io.Copy(w, f)
-		f.Close()
 		return
 	} else if err == ErrNotFound && PluginParamAutoindex() {
 		if files, err := app.Backend.Ls(strings.TrimSuffix(path, "index.html")); err == nil {
