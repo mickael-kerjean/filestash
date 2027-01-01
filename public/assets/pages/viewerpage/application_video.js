@@ -86,7 +86,7 @@ export default function(render, { getFilename, getDownloadUrl, acl$, mime }) {
     renderMenubar(
         qs($page, "component-menubar"),
         buttonDownload(getDownloadUrl()),
-        buttonFullscreen($video),
+        buttonFullscreen(document.body),
         buttonChromecast($video),
     );
 

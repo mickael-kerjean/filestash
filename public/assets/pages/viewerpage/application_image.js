@@ -51,7 +51,7 @@ export default function(render, { getFilename, getDownloadUrl, mime, hasMenubar 
     renderMenubar(
         $menubar,
         buttonDownload(getDownloadUrl()),
-        buttonFullscreen(qs($page, ".component_image_container")),
+        buttonFullscreen(document.body),
         mime === "image/jpeg" && buttonInfo({ toggle: toggleInfo }),
     );
 
