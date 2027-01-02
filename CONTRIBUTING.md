@@ -22,15 +22,10 @@ As the copyright owner, you agree to license your contributions under an irrevoc
 git clone https://github.com/mickael-kerjean/filestash
 cd filestash
 
-# Install dependencies
-npm install --legacy-peer-deps # frontend dependencies
-make build_init # install the required static libraries
+# Create the build (see docker/Dockerfile for the C libraries you need)
+make init  # fetch Go dependencies and generate code
+make build # the binary is written to ./dist/filestash
 mkdir -p ./dist/data/state/
-cp -R config ./dist/data/state/
-
-# Create the build
-make build_frontend
-make build_backend
 
 # Run the program
 ./dist/filestash
