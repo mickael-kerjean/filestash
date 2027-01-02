@@ -16,15 +16,16 @@ import (
 
 type daemonState struct {
 	discovery bool
-	idx       []Crawler
-	n         int
-	mu        sync.RWMutex
+	// pointers so that growing the pool never copies a Crawler whose mu is held by a running worker
+	idx []*Crawler
+	n   int
+	mu  sync.RWMutex
 }
 
 func NewDaemon(withDiscovery bool) daemonState {
 	return daemonState{
 		discovery: withDiscovery,
-		idx:       make([]Crawler, 0),
+		idx:       make([]*Crawler, 0),
 		n:         -1,
 	}
 }
@@ -63,7 +64,7 @@ func (this *daemonState) GetCrawler(app *App, create bool) (Crawler, error) {
 	defer this.mu.RUnlock()
 	for i := len(this.idx) - 1; i >= 0; i-- {
 		if id == this.idx[i].Id {
-			return this.idx[i], nil
+			return *this.idx[i], nil
 		}
 	}
 	if create == false {
@@ -83,7 +84,7 @@ func (this *daemonState) NextCrawler() *Crawler {
 	} else {
 		this.n = this.n + 1
 	}
-	return &this.idx[this.n]
+	return this.idx[this.n]
 }
 
 func (this *daemonState) HintLs(app *App, path string) {
@@ -163,7 +164,7 @@ func (this *daemonState) HintLs(app *App, path string) {
 		InitialPath: path,
 		Name:        filepath.Base(path),
 	})
-	this.idx = append(this.idx, s)
+	this.idx = append(this.idx, &s)
 }
 
 func (this *daemonState) HintRm(app *App, path string) {
